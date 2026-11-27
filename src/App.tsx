@@ -20,7 +20,7 @@ import {
   UserRound,
   Wallet,
 } from 'lucide-react';
-
+import qrCodeExemplo from '../img/imagem_qrcode_exemplo.jpg';
 type Tab = 'home' | 'mapa' | 'cidadao' | 'prefeitura' | 'canvas' | 'faq';
 type TerrenoStatus = 'verde' | 'amarelo' | 'vermelho';
 type DenunciaStatus = 'Pendente' | 'Em Análise' | 'Em Fiscalização' | 'Resolvida';
@@ -452,11 +452,7 @@ export default function App() {
                 </div>
                 <div className="rounded-2xl border-2 border-dashed border-slate-300 bg-slate-50 p-4 text-center">
                   <div className="mx-auto mb-3 flex h-20 w-20 items-center justify-center rounded-2xl bg-white shadow-sm">
-                    <div className="grid grid-cols-3 gap-1 rounded-lg border border-slate-300 bg-white p-2">
-                      {Array.from({ length: 9 }, (_, index) => (
-                        <div key={index} className={`h-3 w-3 rounded-sm ${index % 2 === 0 ? 'bg-slate-900' : 'bg-slate-200'}`} />
-                      ))}
-                    </div>
+                    <img src={qrCodeExemplo} alt="Exemplo de QR Code" className="h-16 w-16 rounded-lg object-contain" />
                   </div>
                   <p className="text-base font-semibold text-slate-800">Não jogue lixo.</p>
                   <p className="mt-1 text-sm text-slate-600">Encontrou um problema? Aponte a câmera para o QR Code.</p>
