@@ -1,4 +1,4 @@
-﻿import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   BadgeCheck,
@@ -37,9 +37,11 @@ type Terreno = {
 type Denuncia = {
   id: string;
   terrenoId: string;
+  terrenoEndereco: string;
   bairro: string;
   residuo: string;
   descricao: string;
+  fotoNome: string;
   status: DenunciaStatus;
   data: string;
 };
@@ -75,8 +77,8 @@ const terrenosIniciais: Terreno[] = [
 ];
 
 const denunciasIniciais: Denuncia[] = [
-  { id: 'D-1042', terrenoId: 'T-204', bairro: 'Victória', residuo: 'Entulho de Construção', descricao: 'Acúmulo de blocos e restos de obra em frente ao lote vazio.', status: 'Pendente', data: '2026-11-02' },
-  { id: 'D-1048', terrenoId: 'T-305', bairro: 'Cidade Alta II', residuo: 'Móveis Velhos', descricao: 'Sofá, colchão e armário abandonados no terreno.', status: 'Em Fiscalização', data: '2026-11-01' },
+  { id: 'D-1042', terrenoId: 'T-204', terrenoEndereco: 'Avenida Brasil, 1440', bairro: 'Victória', residuo: 'Entulho de Construção', descricao: 'Acúmulo de blocos e restos de obra em frente ao lote vazio.', fotoNome: '', status: 'Pendente', data: '2026-11-02' },
+  { id: 'D-1048', terrenoId: 'T-305', terrenoEndereco: 'Rua Pio XII, 82', bairro: 'Cidade Alta II', residuo: 'Móveis Velhos', descricao: 'Sofá, colchão e armário abandonados no terreno.', fotoNome: '', status: 'Em Fiscalização', data: '2026-11-01' },
 ];
 
 const recompensas: Recompensa[] = [
@@ -106,15 +108,15 @@ const faqItems: FaqItem[] = [
 ];
 
 const getStatusColor = (status: TerrenoStatus) => {
-  if (status === 'verde') return 'bg-emerald-500 text-white';
-  if (status === 'amarelo') return 'bg-amber-500 text-white';
-  return 'bg-red-500 text-white';
+  if (status === 'verde') return 'bg-emerald-50 text-emerald-700 ring-emerald-200';
+  if (status === 'amarelo') return 'bg-amber-50 text-amber-700 ring-amber-200';
+  return 'bg-rose-50 text-rose-700 ring-rose-200';
 };
 
 const getStatusLabel = (status: TerrenoStatus) => {
-  if (status === 'verde') return ' Verde  Regular';
-  if (status === 'amarelo') return ' Amarelo  Atenção';
-  return ' Vermelho — Descarte Recorrente';
+  if (status === 'verde') return 'Regular';
+  if (status === 'amarelo') return 'Atenção';
+  return 'Descarte recorrente';
 };
 
 const getDenunciaStatusClasses = (status: DenunciaStatus) => {
@@ -148,6 +150,10 @@ export default function App() {
   const [selectedTerrenoId, setSelectedTerrenoId] = useState<string>('T-204');
   const [openFaq, setOpenFaq] = useState<number | null>(0);
   const [couponHistory, setCouponHistory] = useState<Array<{ code: string; reward: string; value: number }>>([]);
+  const [recompensasResgatadas, setRecompensasResgatadas] = useState<string[]>([]);
+  const recompensasResgatadasRef = useRef(new Set<string>());
+  const [denunciaFeedback, setDenunciaFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+  const fotoInputRef = useRef<HTMLInputElement>(null);
   const [denunciaForm, setDenunciaForm] = useState({
     residuo: 'Entulho de Construção',
     descricao: '',
@@ -175,45 +181,37 @@ export default function App() {
   );
 
   const avancarDenuncia = (id: string) => {
-    let award = false;
-    setDenuncias((prev) => {
-      const atualizadas: Denuncia[] = prev.map((item) => {
-        if (item.id !== id) return item;
+    const denunciaAtual = denuncias.find((item) => item.id === id);
+    if (!denunciaAtual || denunciaAtual.status === 'Resolvida') return;
 
-        let nextStatus: DenunciaStatus = item.status;
-        if (item.status === 'Pendente') {
-          nextStatus = 'Em Análise';
-        } else if (item.status === 'Em Análise') {
-          nextStatus = 'Em Fiscalização';
-        } else if (item.status === 'Em Fiscalização') {
-          nextStatus = 'Resolvida';
-          award = true;
-        }
+    const nextStatus: DenunciaStatus =
+      denunciaAtual.status === 'Pendente'
+        ? 'Em Análise'
+        : denunciaAtual.status === 'Em Análise'
+          ? 'Em Fiscalização'
+          : 'Resolvida';
 
-        return { ...item, status: nextStatus };
-      });
+    setDenuncias((prev) => prev.map((item) => (item.id === id ? { ...item, status: nextStatus } : item)));
 
-      return atualizadas;
-    });
-
-    if (award) {
+    if (nextStatus === 'Resolvida') {
       setUserPoints((points) => points + 100);
-      const denunciaResolvida = denuncias.find((item) => item.id === id);
-      if (denunciaResolvida) {
-        setTerrenos((lista) =>
-          lista.map((terreno) =>
-            terreno.id === denunciaResolvida.terrenoId
-              ? { ...terreno, status: 'verde', historicoNotificacoes: Math.max(0, terreno.historicoNotificacoes - 1) }
-              : terreno,
-          ),
-        );
-      }
+      setTerrenos((lista) =>
+        lista.map((terreno) =>
+          terreno.id === denunciaAtual.terrenoId
+            ? { ...terreno, status: 'verde', historicoNotificacoes: Math.max(0, terreno.historicoNotificacoes - 1) }
+            : terreno,
+        ),
+      );
     }
   };
 
   const handleDenunciaSubmit = (event: React.FormEvent) => {
     event.preventDefault();
-    if (!denunciaForm.descricao.trim()) return;
+    setDenunciaFeedback(null);
+    if (!denunciaForm.descricao.trim()) {
+      setDenunciaFeedback({ type: 'error', message: 'Descreva a situação antes de enviar a denúncia.' });
+      return;
+    }
 
     const terrenoAlvo =
       terrenos.find((item) => item.id === denunciaForm.terrenoId) ??
@@ -227,9 +225,11 @@ export default function App() {
     const novaDenuncia: Denuncia = {
       id: `D-${Math.floor(Math.random() * 9000 + 1000)}`,
       terrenoId: terrenoAlvo.id,
+      terrenoEndereco: terrenoAlvo.endereco,
       bairro: terrenoAlvo.bairro,
       residuo: denunciaForm.residuo,
       descricao: denunciaForm.descricao.trim(),
+      fotoNome: denunciaForm.fotoNome,
       status: 'Pendente',
       data: new Date().toISOString().slice(0, 10),
     };
@@ -250,13 +250,17 @@ export default function App() {
       terrenoLabel: `${terrenoAlvo.endereco}  ${terrenoAlvo.bairro}`,
       fotoNome: '',
     });
-    setActiveTab('cidadao');
+    if (fotoInputRef.current) fotoInputRef.current.value = '';
+    setDenunciaFeedback({ type: 'success', message: `Denúncia enviada com sucesso! Protocolo ${novaDenuncia.id}. A Prefeitura já pode consultá-la na lista de denúncias.` });
   };
 
   const handleRedeemCoupon = (reward: Recompensa) => {
-    if (userPoints < reward.custo) return;
+    if (recompensasResgatadasRef.current.has(reward.id)) return;
+
+    recompensasResgatadasRef.current.add(reward.id);
+    setRecompensasResgatadas((prev) => [...prev, reward.id]);
     const codigo = generateCouponCode();
-    setUserPoints((points) => points - reward.custo);
+    setUserPoints((points) => points + reward.custo);
     setCouponHistory((prev) => [{ code: codigo, reward: reward.nome, value: reward.custo }, ...prev]);
   };
 
@@ -392,19 +396,36 @@ export default function App() {
                     <div key={index} className="rounded-lg border border-slate-200 bg-white/60" />
                   ))}
                 </div>
+                <div className="pointer-events-none absolute inset-x-0 top-[18%] border-t-2 border-white/90">
+                  <span className="absolute left-4 -top-5 rounded bg-white/90 px-2 py-0.5 text-[10px] font-medium text-slate-600 shadow-sm">Rua Paraná</span>
+                </div>
+                <div className="pointer-events-none absolute inset-x-0 top-[52%] border-t-2 border-white/90">
+                  <span className="absolute right-4 -top-5 rounded bg-white/90 px-2 py-0.5 text-[10px] font-medium text-slate-600 shadow-sm">Avenida Brasil</span>
+                </div>
+                <div className="pointer-events-none absolute inset-y-0 left-[38%] border-l-2 border-white/90">
+                  <span className="absolute left-2 top-3 rounded bg-white/90 px-2 py-0.5 text-[10px] font-medium text-slate-600 shadow-sm">Rua Pio XII</span>
+                </div>
+                <div className="pointer-events-none absolute inset-y-0 left-[76%] border-l-2 border-white/90">
+                  <span className="absolute left-2 top-3 rounded bg-white/90 px-2 py-0.5 text-[10px] font-medium text-slate-600 shadow-sm">Travessa das Acácias</span>
+                </div>
                 <div className="absolute inset-0">
                   {terrenos.map((terreno) => (
                     <button
                       key={terreno.id}
                       type="button"
                       onClick={() => setSelectedTerrenoId(terreno.id)}
-                      className={`absolute -translate-x-1/2 -translate-y-1/2 rounded-full border-4 border-white p-2 shadow-lg transition ${
+                      aria-label={`${terreno.endereco}, ${terreno.bairro}. Classificação: ${getStatusLabel(terreno.status)}`}
+                      className={`group absolute -translate-x-1/2 -translate-y-1/2 rounded-full border-4 border-white p-2 shadow-lg transition ${
                         terreno.status === 'verde' ? 'bg-emerald-500' : terreno.status === 'amarelo' ? 'bg-amber-500' : 'bg-red-500'
                       }`}
                       style={{ left: `${terreno.coordenadasSimuladas.x}%`, top: `${terreno.coordenadasSimuladas.y}%` }}
                       title={`${terreno.endereco}  ${terreno.bairro}`}
                     >
                       <span className="block h-2.5 w-2.5 rounded-full bg-white/80" />
+                      <span className={`absolute top-full z-10 mt-2 w-36 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-left shadow-md ${terreno.coordenadasSimuladas.x > 65 ? 'right-0' : 'left-0'}`}>
+                        <span className="block truncate text-[10px] font-bold leading-4 text-slate-800">{terreno.endereco}</span>
+                        <span className="block truncate text-[10px] leading-4 text-slate-500">{terreno.bairro} · {terreno.id}</span>
+                      </span>
                     </button>
                   ))}
                 </div>
@@ -414,7 +435,7 @@ export default function App() {
             <aside className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm">
               <div className="mb-4 flex items-center gap-2 text-slate-800">
                 <MapPinned size={18} className="text-emerald-600" />
-                <h3 className="text-xl font-bold">Detalhes do lote</h3>
+                <h3 className="text-xl font-bold">Detalhes do terreno</h3>
               </div>
               {terrenoSelecionado && (
                 <div className="space-y-4">
@@ -425,9 +446,7 @@ export default function App() {
                   </div>
                   <div className="rounded-2xl border border-slate-200 p-4">
                     <p className="text-sm uppercase tracking-[0.14em] text-slate-500">Classificação</p>
-                    <div className="mt-2 inline-flex rounded-full px-3 py-1 text-xs font-semibold text-white shadow-sm">
-                      <span className={getStatusColor(terrenoSelecionado.status)}>{getStatusLabel(terrenoSelecionado.status)}</span>
-                    </div>
+                    <span className={`mt-2 inline-flex rounded-full px-3 py-1 text-xs font-semibold ring-1 ring-inset ${getStatusColor(terrenoSelecionado.status)}`}>{getStatusLabel(terrenoSelecionado.status)}</span>
                   </div>
                   <div className="rounded-2xl border border-slate-200 p-4 text-sm text-slate-700">
                     <p><strong>Histórico administrativo:</strong> Notificações enviadas nos últimos 12 meses: {terrenoSelecionado.historicoNotificacoes} | Reincidências no trimestre: {Math.max(1, Math.round(terrenoSelecionado.historicoNotificacoes / 2))}</p>
@@ -462,7 +481,7 @@ export default function App() {
               <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm">
                 <div className="mb-4 flex items-center gap-3">
                   <div className="rounded-xl bg-emerald-100 p-2 text-emerald-700"><FileText size={18} /></div>
-                  <h3 className="text-xl font-bold text-slate-900">Denunciar ocorrência</h3>
+                  <h3 className="text-xl font-bold text-slate-900">Nova denúncia</h3>
                 </div>
                 <form onSubmit={handleDenunciaSubmit} className="space-y-4">
                   <div className="grid gap-4 sm:grid-cols-2">
@@ -489,10 +508,15 @@ export default function App() {
                     <span className="text-sm font-medium text-slate-700">Anexar foto da ocorrência</span>
                     <div className="mt-1 flex items-center justify-between rounded-xl border border-dashed border-slate-300 bg-slate-50 px-3 py-3 text-sm text-slate-600">
                       <span>{denunciaForm.fotoNome || 'Nenhum arquivo selecionado'}</span>
-                      <input type="file" accept="image/*" onChange={(event) => setDenunciaForm((prev) => ({ ...prev, fotoNome: event.target.files?.[0]?.name || '' }))} className="sr-only" id="foto-ocorrencia" />
+                      <input ref={fotoInputRef} type="file" accept="image/*" onChange={(event) => setDenunciaForm((prev) => ({ ...prev, fotoNome: event.target.files?.[0]?.name || '' }))} className="sr-only" id="foto-ocorrencia" />
                       <label htmlFor="foto-ocorrencia" className="cursor-pointer rounded-lg bg-slate-200 px-2 py-1 text-xs font-semibold text-slate-700">Selecionar</label>
                     </div>
                   </label>
+                  {denunciaFeedback && (
+                    <p role="status" aria-live="polite" className={`rounded-xl px-3 py-2 text-sm font-medium ${denunciaFeedback.type === 'success' ? 'bg-emerald-50 text-emerald-800' : 'bg-rose-50 text-rose-700'}`}>
+                      {denunciaFeedback.message}
+                    </p>
+                  )}
                   <button type="submit" className="w-full rounded-xl bg-emerald-600 px-4 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-500">Enviar Denúncia</button>
                 </form>
               </div>
@@ -527,20 +551,23 @@ export default function App() {
                   </div>
                   <div className="rounded-full bg-emerald-100 px-3 py-1 text-sm font-semibold text-emerald-700">Saldo: {userPoints} pts</div>
                 </div>
-                <div className="mb-5 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">Para evitar abusos e denúncias falsas, os pontos só são concedidos após triagem, validação e resolução da ocorrência pela equipe da Prefeitura.</div>
+                <div className="mb-5 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">Ao resgatar uma recompensa, os pontos indicados são somados ao saldo. Denúncias também podem render pontos após validação e resolução pela equipe da Prefeitura.</div>
                 <div className="space-y-3">
-                  {recompensas.map((recompensa) => (
-                    <div key={recompensa.id} className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
-                      <div className="flex items-start justify-between gap-3">
-                        <div>
-                          <p className="text-lg font-bold text-slate-900">{recompensa.nome}</p>
-                          <p className="mt-1 text-sm text-slate-600">{recompensa.descricao}</p>
+                  {recompensas.map((recompensa) => {
+                    const jaResgatada = recompensasResgatadas.includes(recompensa.id);
+                    return (
+                      <div key={recompensa.id} className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
+                        <div className="flex items-start justify-between gap-3">
+                          <div>
+                            <p className="text-lg font-bold text-slate-900">{recompensa.nome}</p>
+                            <p className="mt-1 text-sm text-slate-600">{recompensa.descricao}</p>
+                          </div>
+                          <span className="rounded-full bg-amber-100 px-2 py-1 text-xs font-bold text-amber-700">+{recompensa.custo} pts</span>
                         </div>
-                        <span className="rounded-full bg-amber-100 px-2 py-1 text-xs font-bold text-amber-700">{recompensa.custo} pts</span>
+                        <button type="button" onClick={() => handleRedeemCoupon(recompensa)} disabled={jaResgatada} className={`mt-3 w-full rounded-xl px-3 py-2 text-sm font-semibold ${jaResgatada ? 'cursor-not-allowed bg-slate-200 text-slate-500' : 'bg-emerald-600 text-white hover:bg-emerald-500'}`}>{jaResgatada ? 'Já resgatado' : 'Resgatar e ganhar pontos'}</button>
                       </div>
-                      <button type="button" onClick={() => handleRedeemCoupon(recompensa)} className={`mt-3 w-full rounded-xl px-3 py-2 text-sm font-semibold ${userPoints >= recompensa.custo ? 'bg-emerald-600 text-white hover:bg-emerald-500' : 'cursor-not-allowed bg-slate-200 text-slate-500'}`} disabled={userPoints < recompensa.custo}>Resgatar</button>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
                 {couponHistory.length > 0 && (
                   <div className="mt-5 rounded-2xl border border-emerald-200 bg-emerald-50 p-4">
@@ -597,7 +624,7 @@ export default function App() {
             <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm">
               <div className="mb-4 flex items-center gap-3">
                 <div className="rounded-xl bg-sky-100 p-2 text-sky-700"><BadgeCheck size={18} /></div>
-                <h3 className="text-xl font-bold text-slate-900">Inbox de triagem</h3>
+                <h3 className="text-xl font-bold text-slate-900">Denúncias recebidas</h3>
               </div>
               <div className="overflow-x-auto">
                 <table className="min-w-full divide-y divide-slate-200 text-left text-sm">
@@ -618,10 +645,15 @@ export default function App() {
                           <div className="text-xs text-slate-500">{formatDate(denuncia.data)}</div>
                         </td>
                         <td className="px-3 py-4 align-top text-slate-700">
-                          {denuncia.bairro}
+                          {denuncia.terrenoEndereco}
+                          <div className="text-xs text-slate-500">{denuncia.bairro}</div>
                           <div className="text-xs text-slate-500">{denuncia.terrenoId}</div>
                         </td>
-                        <td className="px-3 py-4 align-top text-slate-700">{denuncia.residuo}</td>
+                        <td className="px-3 py-4 align-top text-slate-700">
+                          {denuncia.residuo}
+                          <div className="mt-1 max-w-xs text-xs text-slate-500">{denuncia.descricao}</div>
+                          {denuncia.fotoNome && <div className="mt-1 text-xs font-medium text-emerald-700">Foto: {denuncia.fotoNome}</div>}
+                        </td>
                         <td className="px-3 py-4 align-top">
                           <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${getDenunciaStatusClasses(denuncia.status)}`}>{denuncia.status}</span>
                         </td>
